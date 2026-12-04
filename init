@@ -1,0 +1,21 @@
+#!/bin/sh
+
+mount -t proc none /proc
+mount -t sysfs none /sys
+
+# The kernel prints straight to the console, while the output of the tests gets there
+# through a pipe, one character at a time (see `kselftest/prefix.pl`). Thus a kernel
+# message may land in the middle of a line of the tests, e.g.:
+#
+#     # [    4.949332] rust_print: Rust printing macros sample (init)
+#     ...
+#     ok 1 rust_minimal
+#
+# instead of `# ok 1 rust_minimal`, which is what the CI looks for. So keep a copy of the
+# output and print it again when the tests are done, i.e. when the kernel is quiet.
+kselftests/run_kselftest.sh 2>&1 | tee /kselftests.log
+
+echo 'Output of the kselftests again:'
+cat /kselftests.log
+
+reboot -f
