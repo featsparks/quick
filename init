@@ -1,0 +1,38 @@
+#!/bin/sh
+
+mount -t proc none /proc
+mount -t sysfs none /sys
+
+# The kernel prints straight to the console, while the output of the tests would get there
+# through a pipe, one character at a time (see `kselftest/prefix.pl`). Thus a kernel
+# message may land in the middle of a line of the tests, e.g.:
+#
+#     # [    4.949332] rust_print: Rust printing macros sample (init)
+#     ...
+#     ok 1 rust_minimal
+#
+# instead of `# ok 1 rust_minimal`, which is what the CI looks for, and a split line may
+# not be one that the log checker allows (e.g. the totals cut before `error:0`). So print
+# the output of the tests once they are done, i.e. when the kernel is quiet. A test that
+# hangs is stopped by the runner (`timeout set to 45`), and its output is printed then.
+#
+# Print the exit code of the runner too (it reports failed tests since v6.19, before that
+# it is always 0).
+#
+# The file is opened for appending, although it does not exist yet: the runner writes the
+# output of each test to `/dev/stdout` opened again for appending (`4>>"$logfile"` in
+# `kselftest/runner.sh`), i.e. at the end of the file, while with `>` its own lines would
+# go on at their own offset, over those of the tests.
+kselftests/run_kselftest.sh >> /kselftests.log 2>&1
+status=$?
+
+echo 'Output of the kselftests:'
+cat /kselftests.log
+
+if [ "$status" = 0 ]; then
+    echo 'kselftests: run_kselftest.sh succeeded'
+else
+    echo "kselftests: error: run_kselftest.sh failed with exit code $status"
+fi
+
+reboot -f
